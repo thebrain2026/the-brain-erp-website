@@ -583,27 +583,27 @@ body.brain-site {
   --panel: #1b1711;
 }
 
-/* Homepage hero + product grid: one strong royal blue (no fade, no two-tone). Serif unchanged. Hotel/OHS climates not touched. */
+/* Homepage hero + product grid: dark teal behind the brand wordmark. Serif unchanged. Hotel/OHS climates not touched. */
 body.climate-home:has(.home-hero) .brain-header {
-  background: rgba(12, 40, 168, 0.94);
+  background: rgba(20, 94, 90, 0.94);
 }
 body.climate-home:has(.home-hero) .nav-products-panel {
-  background: #1239c2;
+  background: #145E5A;
 }
 body.climate-home:has(.home-hero) .brain-logo img {
-  background: #1239c2;
+  background: #145E5A;
 }
 
 .home-hero {
-  background: #1546d0;
+  background: #145E5A;
 }
 
 .home-hero .morning-board {
-  background: #1239c2;
+  background: #114e4b;
 }
 
 #products {
-  background: #0b1638;
+  background: #0c2f2d;
 }
 
 #products .product-grid {
@@ -613,8 +613,8 @@ body.climate-home:has(.home-hero) .brain-logo img {
 }
 
 #products .product-card {
-  background: #121e4a;
-  border: 1px solid rgba(200, 214, 255, 0.16);
+  background: #123f3c;
+  border: 1px solid rgba(200, 230, 224, 0.16);
   border-radius: 12px;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.1) inset,
@@ -625,7 +625,7 @@ body.climate-home:has(.home-hero) .brain-logo img {
 }
 
 #products .product-card:hover {
-  background: #182656;
+  background: #1a524e;
   transform: translateY(-7px);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.14) inset,
@@ -1642,7 +1642,7 @@ body.climate-home:has(.home-hero) .brain-logo img {
   background:
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 72px),
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 72px),
-    #1546d0;
+    #145E5A;
 }
 
 .shed-board b,
