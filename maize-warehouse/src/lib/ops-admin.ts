@@ -1,6 +1,6 @@
 import { todayIso } from "./format";
 import { num, withTx } from "./db";
-import { actorName, audit, nextNumber } from "./ops";
+import { audit, nextNumber } from "./ops";
 
 type QueryFn = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
@@ -258,25 +258,29 @@ export async function transferLot(input: {
     const dest = (await query<{ id: number; name: string }>("select id, name from godowns where id = $1 and active = true", [input.toGodownId]))[0];
     if (!dest) throw new Error("Destination godown not found.");
 
-    const bagWeight = num(lot.bag_weight_kg) || 50;
-    const netKg = input.bags * bagWeight;
-    if (netKg - num(lot.remaining_kg) > 0.001) throw new Error(`Lot ${lot.lot_no} has only ${num(lot.remaining_kg)} kg left.`);
+    const remainingBags = Number(lot.remaining_bags);
+    const remainingKg = num(lot.remaining_kg);
+    const bagWeight = remainingBags > 0 ? remainingKg / remainingBags : num(lot.bag_weight_kg) || 50;
+    const netKg = input.bags >= remainingBags
+      ? remainingKg
+      : Math.round((input.bags * remainingKg / remainingBags) * 1000) / 1000;
+    if (netKg <= 0 || netKg - remainingKg > 0.001) throw new Error(`Lot ${lot.lot_no} has only ${remainingKg} kg left.`);
 
     const settings = (await query<{ grn_prefix: string }>("select grn_prefix from company_settings where id = 1"))[0];
     const transferNo = await nextNumber(query, "TRF", "TRF");
     void settings;
 
-    const remainingBags = Number(lot.remaining_bags) - input.bags;
-    const remainingKg = num(lot.remaining_kg) - netKg;
+    const leftBags = remainingBags - input.bags;
+    const leftKg = remainingKg - netKg;
     let destLotId = lot.id;
     let destLotNo = lot.lot_no;
 
-    if (remainingBags <= 0 || remainingKg <= 0.001) {
+    if (leftBags <= 0 || leftKg <= 0.001) {
       await query("update lots set godown_id = $1 where id = $2", [input.toGodownId, lot.id]);
     } else {
       await query(
         "update lots set remaining_kg = $1, remaining_bags = $2 where id = $3",
-        [remainingKg, remainingBags, lot.id],
+        [leftKg, leftBags, lot.id],
       );
       const lotSeq = await query<{ last_value: number }>(
         `insert into doc_sequences (name, last_value) values ('LOT', 1)

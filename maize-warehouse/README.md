@@ -17,6 +17,13 @@ npm run dev
 
 Open http://127.0.0.1:4310
 
+For daily desk use, build once and run the production server. It serves the same pages with a smaller JavaScript bundle and no per-route compile:
+
+```bash
+npm run build
+npm start
+```
+
 If `DATABASE_URL` is unset, the app uses a local PGlite database and applies the same migrations, including demo seed data.
 
 ## Demo

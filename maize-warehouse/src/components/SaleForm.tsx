@@ -31,7 +31,8 @@ export function SaleForm({
     return rows.reduce(
       (acc, row) => {
         const lot = lots.find((item) => item.id === row.lotId);
-        const kg = row.bags * (lot?.bag_weight_kg || 50);
+        const bagWeight = lot && lot.remaining_bags > 0 ? lot.remaining_kg / lot.remaining_bags : lot?.bag_weight_kg || 50;
+        const kg = row.bags * bagWeight;
         const amount = (kg / 100) * row.rate;
         return { kg: acc.kg + kg, amount: acc.amount + amount, bags: acc.bags + row.bags };
       },
@@ -68,7 +69,7 @@ export function SaleForm({
       <div className="line-editor">
         {rows.map((row, index) => {
           const lot = lots.find((item) => item.id === row.lotId);
-          const bagWeight = lot?.bag_weight_kg || 50;
+          const bagWeight = lot && lot.remaining_bags > 0 ? lot.remaining_kg / lot.remaining_bags : lot?.bag_weight_kg || 50;
           return (
             <div className="line-row" key={index}>
               <select
@@ -82,7 +83,7 @@ export function SaleForm({
               >
                 {lots.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.lot_no} · {item.grade} · {item.godown} · {item.remaining_bags} bags · {item.bag_weight_kg} kg
+                    {item.lot_no} · {item.grade} · {item.godown} · {item.remaining_bags} bags · {(item.remaining_bags > 0 ? item.remaining_kg / item.remaining_bags : item.bag_weight_kg).toFixed(2)} kg
                   </option>
                 ))}
               </select>

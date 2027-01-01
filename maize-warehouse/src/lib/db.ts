@@ -65,6 +65,8 @@ async function ensureReady(): Promise<void> {
     cache.dbPool ??= new pg.Pool({
       connectionString: databaseUrl,
       max: 12,
+      idleTimeoutMillis: 60_000,
+      keepAlive: true,
       options: "-c timezone=Asia/Kolkata",
     });
     cache.dbReady ??= (async () => {

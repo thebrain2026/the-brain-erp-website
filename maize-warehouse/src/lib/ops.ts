@@ -82,6 +82,7 @@ export async function createInward(input: InwardInput) {
     const grossKg = weighed ? weighGross - weighTare : bagKg;
     const netKg = grossKg;
     if (netKg <= 0) throw new Error("Net weight must be greater than zero.");
+    const lotBagWeight = Math.round((netKg / input.bags) * 1000) / 1000;
     const amount = Math.round((netKg / 100) * input.ratePerQtl * 100) / 100;
 
     let result: "pass" | "hold" | "reject" = "pass";
@@ -108,7 +109,7 @@ export async function createInward(input: InwardInput) {
        returning id`,
       [
         lotNo, input.gradeId, input.godownId, input.supplierId, input.inwardDate, input.moisturePct,
-        input.bags, input.bagWeightKg, grossKg, netKg,
+        input.bags, lotBagWeight, grossKg, netKg,
         result === "reject" ? 0 : netKg,
         result === "reject" ? 0 : input.bags,
         lotStatus, input.notes || null,
@@ -217,10 +218,13 @@ export async function createSale(input: {
       if (line.bags > Number(lot.remaining_bags)) {
         throw new Error(`Lot ${lot.lot_no} has only ${lot.remaining_bags} bags left.`);
       }
-      const bagWeight = num(lot.bag_weight_kg) || num(settings?.bag_weight_kg) || 50;
-      const netKg = line.bags * bagWeight;
-      if (netKg - num(lot.remaining_kg) > 0.001) {
-        throw new Error(`Lot ${lot.lot_no} has only ${num(lot.remaining_kg)} kg left.`);
+      const remainingBags = Number(lot.remaining_bags);
+      const remainingKg = num(lot.remaining_kg);
+      const netKg = line.bags >= remainingBags
+        ? remainingKg
+        : Math.round((line.bags * remainingKg / remainingBags) * 1000) / 1000;
+      if (netKg <= 0 || netKg - remainingKg > 0.001) {
+        throw new Error(`Lot ${lot.lot_no} has only ${remainingKg} kg left.`);
       }
       const amount = Math.round((netKg / 100) * line.ratePerQtl * 100) / 100;
       prepared.push({

@@ -4,13 +4,15 @@ import { todayIso } from "@/lib/format";
 
 export default async function TransferPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const q = await searchParams;
-  const lots = await sql<Record<string, unknown>>(
-    `select l.id, l.lot_no, l.remaining_bags, d.name as godown
-     from lots l join godowns d on d.id = l.godown_id
-     where l.status in ('available','hold') and l.remaining_bags > 0
-     order by l.lot_no`,
-  );
-  const godowns = await sql<{ id: number; name: string }>("select id, name from godowns where active = true order by name");
+  const [lots, godowns] = await Promise.all([
+    sql<Record<string, unknown>>(
+      `select l.id, l.lot_no, l.remaining_bags, d.name as godown
+       from lots l join godowns d on d.id = l.godown_id
+       where l.status in ('available','hold') and l.remaining_bags > 0
+       order by l.lot_no`,
+    ),
+    sql<{ id: number; name: string }>("select id, name from godowns where active = true order by name"),
+  ]);
   return (
     <>
       <div className="page-head">
