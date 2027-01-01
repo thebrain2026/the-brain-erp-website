@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createInward, createSale, currentRate, recordPayment, releaseLot } from "@/lib/ops";
+import { requireWriter, viewerLabel } from "@/lib/auth";
+import { createInward, createSale, currentRate, recordPayment, releaseLot, withActor } from "@/lib/ops";
 import { todayIso } from "@/lib/format";
 
 function refresh() {
@@ -19,10 +20,11 @@ function fail(error: unknown, fallback: string, path: string): never {
 
 export async function inwardAction(formData: FormData) {
   try {
+    const viewer = await requireWriter();
     const gradeId = Number(formData.get("gradeId"));
     const date = String(formData.get("inwardDate") || todayIso());
     const rate = Number(formData.get("ratePerQtl") || (await currentRate(gradeId, "purchase", date)));
-    const result = await createInward({
+    const result = await withActor(viewerLabel(viewer), () => createInward({
       inwardDate: date,
       supplierId: Number(formData.get("supplierId")),
       vehicleNo: String(formData.get("vehicleNo") || ""),
@@ -37,7 +39,7 @@ export async function inwardAction(formData: FormData) {
       weevil: formData.get("weevil") === "on",
       ratePerQtl: rate,
       notes: String(formData.get("notes") || ""),
-    });
+    }));
     refresh();
     redirect(`/inward?ok=${encodeURIComponent(`${result.grnNo} saved. Lot ${result.lotNo} is ${result.result}.`)}`);
   } catch (error) {
@@ -47,19 +49,20 @@ export async function inwardAction(formData: FormData) {
 
 export async function saleAction(formData: FormData) {
   try {
+    const viewer = await requireWriter();
     const lotIds = formData.getAll("lotId").map(Number);
     const bags = formData.getAll("bags").map(Number);
     const rates = formData.getAll("ratePerQtl").map(Number);
     const lines = lotIds
       .map((lotId, i) => ({ lotId, bags: bags[i], ratePerQtl: rates[i] }))
       .filter((line) => line.lotId && line.bags > 0);
-    const result = await createSale({
+    const result = await withActor(viewerLabel(viewer), () => createSale({
       saleDate: String(formData.get("saleDate") || todayIso()),
       customerId: Number(formData.get("customerId")),
       vehicleNo: String(formData.get("vehicleNo") || ""),
       notes: String(formData.get("notes") || ""),
       lines,
-    });
+    }));
     refresh();
     redirect(`/invoices/${result.invoiceId}?ok=${encodeURIComponent(`${result.saleNo} posted. Invoice ${result.invoiceNo} raised.`)}`);
   } catch (error) {
@@ -69,8 +72,9 @@ export async function saleAction(formData: FormData) {
 
 export async function paymentAction(formData: FormData) {
   try {
+    const viewer = await requireWriter();
     const partyType = String(formData.get("partyType")) === "supplier" ? "supplier" : "customer";
-    const result = await recordPayment({
+    const result = await withActor(viewerLabel(viewer), () => recordPayment({
       paymentDate: String(formData.get("paymentDate") || todayIso()),
       partyType,
       customerId: Number(formData.get("customerId") || 0) || undefined,
@@ -81,7 +85,7 @@ export async function paymentAction(formData: FormData) {
       mode: String(formData.get("mode") || "neft"),
       reference: String(formData.get("reference") || ""),
       notes: String(formData.get("notes") || ""),
-    });
+    }));
     refresh();
     redirect(`/payments?ok=${encodeURIComponent(`${result.paymentNo} recorded.`)}`);
   } catch (error) {
@@ -91,7 +95,10 @@ export async function paymentAction(formData: FormData) {
 
 export async function releaseLotAction(formData: FormData) {
   try {
-    const lotNo = await releaseLot(Number(formData.get("lotId")), String(formData.get("remarks") || ""));
+    const viewer = await requireWriter();
+    const lotNo = await withActor(viewerLabel(viewer), () =>
+      releaseLot(Number(formData.get("lotId")), String(formData.get("remarks") || "")),
+    );
     refresh();
     redirect(`/quality?ok=${encodeURIComponent(`${lotNo} released to available stock.`)}`);
   } catch (error) {

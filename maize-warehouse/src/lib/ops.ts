@@ -1,7 +1,16 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { addDays, fyLabel, todayIso } from "./format";
 import { num, sql, withTx } from "./db";
 
-const ACTOR = "Warehouse Desk";
+const actorStore = new AsyncLocalStorage<string>();
+
+export function withActor<T>(actor: string, fn: () => Promise<T>): Promise<T> {
+  return actorStore.run(actor, fn);
+}
+
+function actorName(): string {
+  return actorStore.getStore() || "Signed-in user";
+}
 
 type QueryFn = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
@@ -19,7 +28,7 @@ async function nextNumber(query: QueryFn, name: string, prefix: string): Promise
 async function audit(query: QueryFn, action: string, entity: string, entityId: string, detail: string) {
   await query(
     "insert into audit_log (actor, action, entity, entity_id, detail) values ($1, $2, $3, $4, $5)",
-    [ACTOR, action, entity, entityId, detail],
+    [actorName(), action, entity, entityId, detail],
   );
 }
 
@@ -105,7 +114,7 @@ export async function createInward(input: InwardInput) {
        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [
         lot.id, input.inwardDate, input.moisturePct, input.foreignMatterPct, input.brokenPct, input.weevil,
-        result, ACTOR,
+        result, actorName(),
         result === "pass" ? "Auto quality check passed" : result === "hold" ? "Held: quality outside grade limits" : "Rejected: unsafe or infested lot",
       ],
     );
@@ -346,7 +355,7 @@ export async function releaseLot(lotId: number, remarks: string) {
     await query(
       `insert into quality_checks (lot_id, checked_on, moisture_pct, foreign_matter_pct, broken_pct, weevil, result, inspector, remarks)
        select id, $2, moisture_pct, 1.0, 1.0, false, 'pass', $3, $4 from lots where id = $1`,
-      [lotId, todayIso(), ACTOR, remarks || "Released after recheck"],
+      [lotId, todayIso(), actorName(), remarks || "Released after recheck"],
     );
     await audit(query, "release", "lot", lot.lot_no, remarks || "Lot released to available stock");
     return lot.lot_no;

@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { requireViewer } from "./auth";
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
@@ -90,6 +91,7 @@ async function ensureReady(): Promise<void> {
 }
 
 export async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
+  await requireViewer();
   await ensureReady();
   if (databaseUrl !== "") {
     return (await cache.dbPool!.query(text, params)).rows as T[];
@@ -98,6 +100,7 @@ export async function sql<T = Record<string, unknown>>(text: string, params: unk
 }
 
 export async function withTx<T>(fn: (query: QueryFn) => Promise<T>): Promise<T> {
+  await requireViewer();
   await ensureReady();
   if (databaseUrl !== "") {
     const client = await cache.dbPool!.connect();

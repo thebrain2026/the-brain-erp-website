@@ -21,7 +21,7 @@ If `DATABASE_URL` is unset, the app uses a local PGlite database and applies the
 
 ## Demo
 
-No separate login. The desk user is **Warehouse Desk**. Seed data covers December 2026 inward, sales, invoices, payments, a held Grade A lot, and open dues.
+Locally the desk opens as the simulated viewer **Dev Viewer**. A published private copy uses the signed-in Grok Build viewer. Seed data covers December 2026 inward, sales, invoices, payments, a held Grade A lot, and open dues.
 
 ## What it automates
 
