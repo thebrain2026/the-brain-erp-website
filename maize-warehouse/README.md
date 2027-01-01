@@ -31,3 +31,6 @@ Locally the desk opens as the simulated viewer **Dev Viewer**. A published priva
 - Invoice from sale, due date from credit days, due after payment
 - Dashboard KPIs, low-stock and overdue alerts
 - Credit-limit check before a sale is posted
+- Weighbridge net weight, godown transfer, stock adjustment, and opening stock
+- Cancel GRN, sale, invoice, or payment with stock and due restored
+- Editable masters, India business date, tax invoice print, and staff roles

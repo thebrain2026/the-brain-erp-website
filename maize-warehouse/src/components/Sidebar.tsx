@@ -16,6 +16,9 @@ const groups = [
     label: "Stock",
     items: [
       { href: "/stock", label: "Lots and stock" },
+      { href: "/stock/opening", label: "Opening stock" },
+      { href: "/stock/transfer", label: "Godown transfer" },
+      { href: "/stock/adjust", label: "Stock adjustment" },
       { href: "/godowns", label: "Godowns" },
       { href: "/ledger", label: "Stock ledger" },
       { href: "/quality", label: "Quality checks" },
@@ -72,7 +75,11 @@ export function Sidebar() {
           <div key={group.label}>
             <div className="nav-group">{group.label}</div>
             {group.items.map((item) => {
-              const active = item.href === "/" ? path === "/" : path.startsWith(item.href);
+              const active = item.href === "/"
+                ? path === "/"
+                : item.href === "/stock"
+                  ? path === "/stock"
+                  : path === item.href || path.startsWith(`${item.href}/`);
               return (
                 <Link key={item.href} href={item.href} className={active ? "active" : ""}>
                   {item.label}

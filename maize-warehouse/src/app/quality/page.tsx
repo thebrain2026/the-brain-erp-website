@@ -16,14 +16,14 @@ export default async function QualityPage({
      order by qc.checked_on desc, qc.id desc`,
   );
   const held = await sql<Record<string, unknown>>(
-    "select id, lot_no from lots where status = 'hold' order by lot_no",
+    "select id, lot_no, moisture_pct from lots where status = 'hold' order by lot_no",
   );
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Quality checks</h1>
-          <p className="lead">Moisture, foreign matter, and weevil decide pass, hold, or reject at inward.</p>
+          <p className="lead">Moisture, foreign matter, and weevil decide pass, hold, or reject at inward. A held lot is released only after a recheck within the grade limit.</p>
         </div>
       </div>
       {q.ok && <div className="notice ok">{q.ok}</div>}
@@ -34,9 +34,12 @@ export default async function QualityPage({
           <div className="form-grid">
             <div className="field">
               <label>Lot</label>
-              <select name="lotId">{held.map((lot) => <option key={String(lot.id)} value={String(lot.id)}>{String(lot.lot_no)}</option>)}</select>
+              <select name="lotId">{held.map((lot) => <option key={String(lot.id)} value={String(lot.id)}>{String(lot.lot_no)} · {Number(lot.moisture_pct).toFixed(2)}%</option>)}</select>
             </div>
-            <div className="field">
+            <div className="field"><label>Recheck moisture %</label><input type="number" name="moisturePct" step="0.01" min={0} required /></div>
+            <div className="field"><label>Foreign matter %</label><input type="number" name="foreignMatterPct" step="0.01" min={0} defaultValue={1.2} required /></div>
+            <div className="field"><label>Broken %</label><input type="number" name="brokenPct" step="0.01" min={0} defaultValue={1.5} required /></div>
+            <div className="field full">
               <label>Recheck remarks</label>
               <input name="remarks" placeholder="Dried and rechecked, moisture within limit" />
             </div>

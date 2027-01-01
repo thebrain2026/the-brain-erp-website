@@ -13,7 +13,7 @@ export default async function ReportsPage() {
      where s.status = 'confirmed'`,
   ))[0];
   const purchases = (await sql<{ total: string; kg: string }>(
-    "select coalesce(sum(amount),0) as total, coalesce(sum(net_kg),0) as kg from inwards",
+    "select coalesce(sum(amount),0) as total, coalesce(sum(net_kg),0) as kg from inwards where cancelled = false",
   ))[0];
   const dues = (await sql<{ due: string }>(
     "select coalesce(sum(due_amount),0) as due from invoices where status in ('unpaid','partial')",

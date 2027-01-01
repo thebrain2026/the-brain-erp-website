@@ -8,13 +8,13 @@ export function withActor<T>(actor: string, fn: () => Promise<T>): Promise<T> {
   return actorStore.run(actor, fn);
 }
 
-function actorName(): string {
+export function actorName(): string {
   return actorStore.getStore() || "Signed-in user";
 }
 
 type QueryFn = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
-async function nextNumber(query: QueryFn, name: string, prefix: string): Promise<string> {
+export async function nextNumber(query: QueryFn, name: string, prefix: string): Promise<string> {
   const rows = await query<{ last_value: number }>(
     `insert into doc_sequences (name, last_value) values ($1, 1)
      on conflict (name) do update set last_value = doc_sequences.last_value + 1
@@ -25,7 +25,7 @@ async function nextNumber(query: QueryFn, name: string, prefix: string): Promise
   return `${prefix}/${fyLabel()}/${n}`;
 }
 
-async function audit(query: QueryFn, action: string, entity: string, entityId: string, detail: string) {
+export async function audit(query: QueryFn, action: string, entity: string, entityId: string, detail: string) {
   await query(
     "insert into audit_log (actor, action, entity, entity_id, detail) values ($1, $2, $3, $4, $5)",
     [actorName(), action, entity, entityId, detail],
@@ -57,6 +57,8 @@ export type InwardInput = {
   weevil: boolean;
   ratePerQtl: number;
   notes: string;
+  weighbridgeGrossKg?: number;
+  weighbridgeTareKg?: number;
 };
 
 export async function createInward(input: InwardInput) {
@@ -73,8 +75,13 @@ export async function createInward(input: InwardInput) {
     if (!grade) throw new Error("Grade not found.");
 
     const settings = (await query<{ grn_prefix: string }>("select grn_prefix from company_settings where id = 1"))[0];
-    const grossKg = input.bags * input.bagWeightKg;
+    const bagKg = input.bags * input.bagWeightKg;
+    const weighGross = Number(input.weighbridgeGrossKg || 0);
+    const weighTare = Number(input.weighbridgeTareKg || 0);
+    const weighed = weighGross > 0 && weighTare >= 0 && weighGross > weighTare;
+    const grossKg = weighed ? weighGross - weighTare : bagKg;
     const netKg = grossKg;
+    if (netKg <= 0) throw new Error("Net weight must be greater than zero.");
     const amount = Math.round((netKg / 100) * input.ratePerQtl * 100) / 100;
 
     let result: "pass" | "hold" | "reject" = "pass";
@@ -122,13 +129,15 @@ export async function createInward(input: InwardInput) {
     const inward = (await query<{ id: number }>(
       `insert into inwards (
          grn_no, inward_date, supplier_id, vehicle_no, driver_name, godown_id, grade_id,
-         bags, bag_weight_kg, gross_kg, net_kg, moisture_pct, rate_per_qtl, amount, lot_id, quality_result, notes
-       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+         bags, bag_weight_kg, gross_kg, net_kg, moisture_pct, rate_per_qtl, amount, lot_id, quality_result, notes,
+         weighbridge_gross_kg, weighbridge_tare_kg
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        returning id`,
       [
         grnNo, input.inwardDate, input.supplierId, input.vehicleNo || null, input.driverName || null,
         input.godownId, input.gradeId, input.bags, input.bagWeightKg, grossKg, netKg, input.moisturePct,
         input.ratePerQtl, amount, lot.id, result, input.notes || null,
+        weighed ? weighGross : null, weighed ? weighTare : null,
       ],
     ))[0];
 
@@ -157,6 +166,11 @@ export async function createSale(input: {
   lines: SaleLineInput[];
 }) {
   if (!input.lines.length) throw new Error("Add at least one lot to the sale.");
+  const seen = new Set<number>();
+  for (const line of input.lines) {
+    if (seen.has(line.lotId)) throw new Error("The same lot cannot be added twice on one sale.");
+    seen.add(line.lotId);
+  }
   return withTx(async (query) => {
     const settings = (await query<{
       sale_prefix: string;
@@ -166,8 +180,8 @@ export async function createSale(input: {
       bag_weight_kg: string;
     }>("select sale_prefix, invoice_prefix, gst_rate, credit_days, bag_weight_kg from company_settings where id = 1"))[0];
 
-    const customer = (await query<{ name: string; credit_limit: string }>(
-      "select name, credit_limit from customers where id = $1 and active = true",
+    const customer = (await query<{ name: string; credit_limit: string; credit_days: number | null }>(
+      "select name, credit_limit, credit_days from customers where id = $1 and active = true",
       [input.customerId],
     ))[0];
     if (!customer) throw new Error("Customer not found.");
@@ -267,7 +281,7 @@ export async function createSale(input: {
     }
 
     const invoiceNo = await nextNumber(query, "INV", settings?.invoice_prefix ?? "INV");
-    const dueDate = addDays(input.saleDate, Number(settings?.credit_days ?? 15));
+    const dueDate = addDays(input.saleDate, Number(customer.credit_days ?? settings?.credit_days ?? 15));
     const invoice = (await query<{ id: number }>(
       `insert into invoices (
          invoice_no, sale_id, invoice_date, customer_id, subtotal, gst_rate, gst_amount, total,
@@ -310,6 +324,7 @@ export async function recordPayment(input: {
         status: string;
       }>("select invoice_no, due_amount, paid_amount, total, customer_id, status from invoices where id = $1 for update", [input.invoiceId]))[0];
       if (!invoice) throw new Error("Invoice not found.");
+      if (invoice.customer_id !== input.customerId) throw new Error("The receipt customer must match the invoice.");
       if (invoice.status === "paid" || invoice.status === "cancelled") throw new Error("This invoice is already closed.");
       if (input.amount - num(invoice.due_amount) > 0.009) {
         throw new Error(`Payment cannot exceed the due amount of ₹${num(invoice.due_amount).toLocaleString("en-IN")}.`);
@@ -343,19 +358,28 @@ export async function recordPayment(input: {
   });
 }
 
-export async function releaseLot(lotId: number, remarks: string) {
+export async function releaseLot(lotId: number, remarks: string, moisturePct?: number, foreignMatterPct?: number, brokenPct?: number) {
   return withTx(async (query) => {
-    const lot = (await query<{ lot_no: string; status: string; remaining_kg: string }>(
-      "select lot_no, status, remaining_kg from lots where id = $1 for update",
+    const lot = (await query<{ lot_no: string; status: string; remaining_kg: string; moisture_pct: string; grade_id: number }>(
+      "select lot_no, status, remaining_kg, moisture_pct, grade_id from lots where id = $1 for update",
       [lotId],
     ))[0];
     if (!lot) throw new Error("Lot not found.");
     if (lot.status !== "hold") throw new Error("Only lots on hold can be released.");
-    await query("update lots set status = 'available' where id = $1", [lotId]);
+    const moisture = moisturePct && moisturePct > 0 ? moisturePct : num(lot.moisture_pct);
+    const grade = (await query<{ max_moisture: string; max_foreign_matter: string }>(
+      "select max_moisture, max_foreign_matter from grades where id = $1",
+      [lot.grade_id],
+    ))[0];
+    const fm = foreignMatterPct ?? 1.2;
+    if (grade && (moisture > num(grade.max_moisture) || fm > num(grade.max_foreign_matter))) {
+      throw new Error("Recheck is still outside the grade limit. Keep the lot on hold.");
+    }
+    await query("update lots set status = 'available', moisture_pct = $1 where id = $2", [moisture, lotId]);
     await query(
       `insert into quality_checks (lot_id, checked_on, moisture_pct, foreign_matter_pct, broken_pct, weevil, result, inspector, remarks)
-       select id, $2, moisture_pct, 1.0, 1.0, false, 'pass', $3, $4 from lots where id = $1`,
-      [lotId, todayIso(), actorName(), remarks || "Released after recheck"],
+       values ($1,$2,$3,$4,$5,false,'pass',$6,$7)`,
+      [lotId, todayIso(), moisture, fm, brokenPct ?? 1.5, actorName(), remarks || "Released after recheck"],
     );
     await audit(query, "release", "lot", lot.lot_no, remarks || "Lot released to available stock");
     return lot.lot_no;

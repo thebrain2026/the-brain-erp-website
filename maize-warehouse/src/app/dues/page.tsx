@@ -16,8 +16,8 @@ export default async function DuesPage() {
   );
   const suppliers = await sql<Record<string, unknown>>(
     `select s.id, s.name, s.opening_balance,
-            coalesce((select sum(amount) from inwards where supplier_id = s.id),0) as purchases,
-            coalesce((select sum(amount) from payments where supplier_id = s.id),0) as paid
+            coalesce((select sum(amount) from inwards where supplier_id = s.id and cancelled = false),0) as purchases,
+            coalesce((select sum(amount) from payments where supplier_id = s.id and cancelled = false),0) as paid
      from suppliers s order by s.name`,
   );
 

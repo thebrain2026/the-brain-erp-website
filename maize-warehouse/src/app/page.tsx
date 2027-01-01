@@ -3,8 +3,7 @@ import { alerts, dashboard } from "@/lib/queries";
 import { displayDate, inr, kg, qty } from "@/lib/format";
 
 export default async function DashboardPage() {
-  const data = await dashboard();
-  const notes = await alerts();
+  const [data, notes] = await Promise.all([dashboard(), alerts()]);
   const maxGrade = Math.max(...data.byGrade.map((g) => g.kg), 1);
 
   return (
@@ -25,6 +24,8 @@ export default async function DashboardPage() {
         <article className="kpi"><span>Available to sell</span><strong>{kg(data.availableKg)}</strong><em>{kg(data.holdKg)} on hold</em></article>
         <article className="kpi"><span>Sales this FY</span><strong>{inr(data.fySales)}</strong><em>{qty(data.fySaleCount)} invoices · {inr(data.monthSales)} this month</em></article>
         <article className="kpi"><span>Customer dues</span><strong>{inr(data.dues)}</strong><em>{qty(data.dueInvoices)} open invoices</em></article>
+        <article className="kpi"><span>Today inward</span><strong>{kg(data.todayIn)}</strong><em>India business date</em></article>
+        <article className="kpi"><span>Today outward</span><strong>{kg(data.todayOut)}</strong><em>Confirmed sales</em></article>
       </section>
 
       <section className="grid-2">

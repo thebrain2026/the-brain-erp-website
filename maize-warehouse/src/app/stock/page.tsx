@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { sql } from "@/lib/db";
 import { displayDate, kg, qty } from "@/lib/format";
 
-export default async function StockPage() {
+export default async function StockPage({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
+  const q = await searchParams;
   const lots = await sql<Record<string, unknown>>(
     `select l.*, g.name as grade, d.name as godown, s.name as supplier
      from lots l
@@ -17,7 +19,13 @@ export default async function StockPage() {
           <h1>Lots and stock</h1>
           <p className="lead">Each inward creates a lot with grade, moisture, bags, and remaining weight.</p>
         </div>
+        <div className="actions">
+          <Link className="btn ghost" href="/stock/opening">Opening stock</Link>
+          <Link className="btn ghost" href="/stock/transfer">Transfer</Link>
+          <Link className="btn" href="/stock/adjust">Adjust</Link>
+        </div>
       </div>
+      {q.ok && <div className="notice ok">{q.ok}</div>}
       <div className="table-card">
         <table>
           <thead>

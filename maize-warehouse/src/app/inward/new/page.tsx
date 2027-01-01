@@ -17,7 +17,7 @@ export default async function NewInwardPage({ searchParams }: { searchParams: Pr
       <div className="page-head">
         <div>
           <h1>New inward</h1>
-          <p className="lead">Bag count and weight calculate net kg. Moisture against the grade limit sets pass, hold, or reject.</p>
+          <p className="lead">If weighbridge gross and tare are filled, net kg comes from the kanta slip. Otherwise bags × bag weight is used. Moisture against the grade limit sets pass, hold, or reject.</p>
         </div>
       </div>
       {q.error && <div className="notice error">{q.error}</div>}
@@ -29,6 +29,8 @@ export default async function NewInwardPage({ searchParams }: { searchParams: Pr
           <div className="field"><label>Grade</label><select name="gradeId">{grades.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
           <div className="field"><label>Bags</label><input type="number" name="bags" min={1} defaultValue={100} required /></div>
           <div className="field"><label>Bag weight (kg)</label><input type="number" name="bagWeightKg" min={1} step="0.01" defaultValue={50} required /></div>
+          <div className="field"><label>Weighbridge gross kg</label><input type="number" name="weighbridgeGrossKg" min={0} step="0.01" placeholder="Loaded truck" /></div>
+          <div className="field"><label>Weighbridge tare kg</label><input type="number" name="weighbridgeTareKg" min={0} step="0.01" placeholder="Empty truck" /></div>
           <div className="field"><label>Moisture %</label><input type="number" name="moisturePct" min={0} max={40} step="0.01" defaultValue={13.2} required /></div>
           <div className="field"><label>Foreign matter %</label><input type="number" name="foreignMatterPct" min={0} step="0.01" defaultValue={1.2} /></div>
           <div className="field"><label>Broken %</label><input type="number" name="brokenPct" min={0} step="0.01" defaultValue={1.5} /></div>

@@ -52,6 +52,7 @@ async function startLocal(): Promise<PGlite> {
         await tx.query("insert into schema_migrations (name) values ($1)", [file]);
       });
     }
+    await db.exec("set time zone 'Asia/Kolkata'");
     return db;
   } catch (error) {
     await db.close().catch(() => undefined);
@@ -61,7 +62,11 @@ async function startLocal(): Promise<PGlite> {
 
 async function ensureReady(): Promise<void> {
   if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    cache.dbPool ??= new pg.Pool({
+      connectionString: databaseUrl,
+      max: 12,
+      options: "-c timezone=Asia/Kolkata",
+    });
     cache.dbReady ??= (async () => {
       const client = await cache.dbPool!.connect();
       try {

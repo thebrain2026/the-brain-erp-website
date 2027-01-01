@@ -1,59 +1,85 @@
 import { num, sql } from "./db";
+import { todayIso } from "./format";
 
 export async function company() {
   return (await sql<Record<string, unknown>>("select * from company_settings where id = 1"))[0];
 }
 
 export async function dashboard() {
-  const stock = (await sql<{ kg: string; bags: string; lots: string }>(
-    `select coalesce(sum(remaining_kg),0) as kg, coalesce(sum(remaining_bags),0) as bags, count(*) as lots
-     from lots where status in ('available','hold')`,
-  ))[0];
-  const available = (await sql<{ kg: string }>(
-    "select coalesce(sum(remaining_kg),0) as kg from lots where status = 'available'",
-  ))[0];
-  const hold = (await sql<{ kg: string; lots: string }>(
-    "select coalesce(sum(remaining_kg),0) as kg, count(*) as lots from lots where status = 'hold'",
-  ))[0];
-  const monthSales = (await sql<{ total: string; count: string }>(
-    `select coalesce(sum(total),0) as total, count(*) as count from sales
-     where status = 'confirmed' and sale_date >= date_trunc('month', current_date)`,
-  ))[0];
-  const fySales = (await sql<{ total: string; count: string }>(
-    `select coalesce(sum(total),0) as total, count(*) as count from sales
-     where status = 'confirmed' and sale_date >= (
-       case when extract(month from current_date) >= 4
-         then make_date(extract(year from current_date)::int, 4, 1)
-         else make_date(extract(year from current_date)::int - 1, 4, 1)
-       end
-     )`,
-  ))[0];
-  const dues = (await sql<{ due: string; invoices: string }>(
-    `select coalesce(sum(due_amount),0) as due, count(*) as invoices
-     from invoices where status in ('unpaid','partial')`,
-  ))[0];
-  const todayIn = (await sql<{ kg: string }>(
-    "select coalesce(sum(net_kg),0) as kg from inwards where inward_date = current_date",
-  ))[0];
-  const todayOut = (await sql<{ kg: string }>(
-    `select coalesce(sum(sl.net_kg),0) as kg from sale_lines sl
-     join sales s on s.id = sl.sale_id where s.sale_date = current_date and s.status = 'confirmed'`,
-  ))[0];
-  const byGrade = await sql<{ name: string; code: string; kg: string; bags: string }>(
-    `select g.name, g.code, coalesce(sum(l.remaining_kg),0) as kg, coalesce(sum(l.remaining_bags),0) as bags
-     from grades g left join lots l on l.grade_id = g.id and l.status in ('available','hold')
-     group by g.id order by g.code`,
-  );
-  const byGodown = await sql<{ name: string; code: string; kg: string; capacity_kg: string }>(
-    `select d.name, d.code, d.capacity_kg, coalesce(sum(l.remaining_kg),0) as kg
-     from godowns d left join lots l on l.godown_id = d.id and l.status in ('available','hold')
-     group by d.id order by d.code`,
-  );
-  const recent = await sql<Record<string, unknown>>(
-    `select txn_date, txn_type, ref_no, kg_in, kg_out, balance_kg, l.lot_no
-     from stock_ledger sl join lots l on l.id = sl.lot_id
-     order by sl.id desc limit 8`,
-  );
+  const today = todayIso();
+  const [
+    stockRows,
+    availableRows,
+    holdRows,
+    monthRows,
+    fyRows,
+    dueRows,
+    todayInRows,
+    todayOutRows,
+    byGrade,
+    byGodown,
+    recent,
+  ] = await Promise.all([
+    sql<{ kg: string; bags: string; lots: string }>(
+      `select coalesce(sum(remaining_kg),0) as kg, coalesce(sum(remaining_bags),0) as bags, count(*) as lots
+       from lots where status in ('available','hold')`,
+    ),
+    sql<{ kg: string }>("select coalesce(sum(remaining_kg),0) as kg from lots where status = 'available'"),
+    sql<{ kg: string; lots: string }>(
+      "select coalesce(sum(remaining_kg),0) as kg, count(*) as lots from lots where status = 'hold'",
+    ),
+    sql<{ total: string; count: string }>(
+      `select coalesce(sum(total),0) as total, count(*) as count from sales
+       where status = 'confirmed' and sale_date >= date_trunc('month', $1::date)`,
+      [today],
+    ),
+    sql<{ total: string; count: string }>(
+      `select coalesce(sum(total),0) as total, count(*) as count from sales
+       where status = 'confirmed' and sale_date >= (
+         case when extract(month from $1::date) >= 4
+           then make_date(extract(year from $1::date)::int, 4, 1)
+           else make_date(extract(year from $1::date)::int - 1, 4, 1)
+         end
+       )`,
+      [today],
+    ),
+    sql<{ due: string; invoices: string }>(
+      `select coalesce(sum(due_amount),0) as due, count(*) as invoices
+       from invoices where status in ('unpaid','partial')`,
+    ),
+    sql<{ kg: string }>(
+      "select coalesce(sum(net_kg),0) as kg from inwards where inward_date = $1 and cancelled = false",
+      [today],
+    ),
+    sql<{ kg: string }>(
+      `select coalesce(sum(sl.net_kg),0) as kg from sale_lines sl
+       join sales s on s.id = sl.sale_id where s.sale_date = $1 and s.status = 'confirmed'`,
+      [today],
+    ),
+    sql<{ name: string; code: string; kg: string; bags: string }>(
+      `select g.name, g.code, coalesce(sum(l.remaining_kg),0) as kg, coalesce(sum(l.remaining_bags),0) as bags
+       from grades g left join lots l on l.grade_id = g.id and l.status in ('available','hold')
+       group by g.id order by g.code`,
+    ),
+    sql<{ name: string; code: string; kg: string; capacity_kg: string }>(
+      `select d.name, d.code, d.capacity_kg, coalesce(sum(l.remaining_kg),0) as kg
+       from godowns d left join lots l on l.godown_id = d.id and l.status in ('available','hold')
+       group by d.id order by d.code`,
+    ),
+    sql<Record<string, unknown>>(
+      `select txn_date, txn_type, ref_no, kg_in, kg_out, balance_kg, l.lot_no
+       from stock_ledger sl join lots l on l.id = sl.lot_id
+       order by sl.id desc limit 8`,
+    ),
+  ]);
+  const stock = stockRows[0];
+  const available = availableRows[0];
+  const hold = holdRows[0];
+  const monthSales = monthRows[0];
+  const fySales = fyRows[0];
+  const dues = dueRows[0];
+  const todayIn = todayInRows[0];
+  const todayOut = todayOutRows[0];
   return {
     stockKg: num(stock?.kg),
     stockBags: num(stock?.bags),
@@ -76,15 +102,38 @@ export async function dashboard() {
 }
 
 export async function alerts() {
-  const settings = await company();
+  const today = todayIso();
+  const [settings, grades, held, overdue, godowns, credit] = await Promise.all([
+    company(),
+    sql<{ name: string; kg: string }>(
+      `select g.name, coalesce(sum(l.remaining_kg),0) as kg
+       from grades g left join lots l on l.grade_id = g.id and l.status = 'available'
+       group by g.id`,
+    ),
+    sql<{ lot_no: string; moisture_pct: string; name: string }>(
+      `select l.lot_no, l.moisture_pct, g.name from lots l join grades g on g.id = l.grade_id where l.status = 'hold'`,
+    ),
+    sql<{ invoice_no: string; due_amount: string; name: string; due_date: string }>(
+      `select i.invoice_no, i.due_amount, c.name, i.due_date
+       from invoices i join customers c on c.id = i.customer_id
+       where i.status in ('unpaid','partial') and i.due_date < $1`,
+      [today],
+    ),
+    sql<{ name: string; kg: string; capacity_kg: string }>(
+      `select d.name, d.capacity_kg, coalesce(sum(l.remaining_kg),0) as kg
+       from godowns d left join lots l on l.godown_id = d.id and l.status in ('available','hold')
+       group by d.id`,
+    ),
+    sql<{ name: string; due: string; credit_limit: string }>(
+      `select c.name, c.credit_limit,
+              coalesce(sum(i.due_amount),0) + c.opening_balance as due
+       from customers c
+       left join invoices i on i.customer_id = c.id and i.status in ('unpaid','partial')
+       group by c.id`,
+    ),
+  ]);
   const low = num(settings?.low_stock_kg);
   const items: Array<{ level: "high" | "medium" | "low"; title: string; detail: string; href: string }> = [];
-
-  const grades = await sql<{ name: string; kg: string }>(
-    `select g.name, coalesce(sum(l.remaining_kg),0) as kg
-     from grades g left join lots l on l.grade_id = g.id and l.status = 'available'
-     group by g.id`,
-  );
   for (const g of grades) {
     if (num(g.kg) < low) {
       items.push({
@@ -96,9 +145,6 @@ export async function alerts() {
     }
   }
 
-  const held = await sql<{ lot_no: string; moisture_pct: string; name: string }>(
-    `select l.lot_no, l.moisture_pct, g.name from lots l join grades g on g.id = l.grade_id where l.status = 'hold'`,
-  );
   for (const lot of held) {
     items.push({
       level: "medium",
@@ -108,11 +154,6 @@ export async function alerts() {
     });
   }
 
-  const overdue = await sql<{ invoice_no: string; due_amount: string; name: string; due_date: string }>(
-    `select i.invoice_no, i.due_amount, c.name, i.due_date
-     from invoices i join customers c on c.id = i.customer_id
-     where i.status in ('unpaid','partial') and i.due_date < current_date`,
-  );
   for (const inv of overdue) {
     items.push({
       level: "high",
@@ -122,11 +163,6 @@ export async function alerts() {
     });
   }
 
-  const godowns = await sql<{ name: string; kg: string; capacity_kg: string }>(
-    `select d.name, d.capacity_kg, coalesce(sum(l.remaining_kg),0) as kg
-     from godowns d left join lots l on l.godown_id = d.id and l.status in ('available','hold')
-     group by d.id`,
-  );
   for (const d of godowns) {
     const pct = num(d.capacity_kg) ? (num(d.kg) / num(d.capacity_kg)) * 100 : 0;
     if (pct >= 85) {
@@ -139,13 +175,6 @@ export async function alerts() {
     }
   }
 
-  const credit = await sql<{ name: string; due: string; credit_limit: string }>(
-    `select c.name, c.credit_limit,
-            coalesce(sum(i.due_amount),0) + c.opening_balance as due
-     from customers c
-     left join invoices i on i.customer_id = c.id and i.status in ('unpaid','partial')
-     group by c.id`,
-  );
   for (const c of credit) {
     if (num(c.credit_limit) > 0 && num(c.due) > num(c.credit_limit) * 0.8) {
       items.push({
