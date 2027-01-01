@@ -1,0 +1,33 @@
+# Maize Warehouse
+
+Professional warehouse and sales software for a maize godown. Stock is kept by lot, grade, moisture, bags, and weight, then sold to customers with invoices, payments, and dues.
+
+This folder is the sellable product. The marketing site at the repository root is unchanged.
+
+## Run locally with PostgreSQL
+
+```bash
+cd maize-warehouse
+npm install
+# Create a database, then:
+export DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/maize_warehouse
+npm run db:setup
+npm run dev
+```
+
+Open http://127.0.0.1:4310
+
+If `DATABASE_URL` is unset, the app uses a local PGlite database and applies the same migrations, including demo seed data.
+
+## Demo
+
+No separate login. The desk user is **Warehouse Desk**. Seed data covers December 2026 inward, sales, invoices, payments, a held Grade A lot, and open dues.
+
+## What it automates
+
+- GRN, lot, sale, invoice, receipt, and payment numbers
+- Quality result from moisture, foreign matter, and weevil
+- Stock ledger and remaining bags/kg on every inward and sale
+- Invoice from sale, due date from credit days, due after payment
+- Dashboard KPIs, low-stock and overdue alerts
+- Credit-limit check before a sale is posted
